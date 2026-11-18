@@ -1,5 +1,9 @@
 # AITrace
 
+[![License: MIT](https://img.shields.io/github/license/dinis-a/android-ru-stylometry)](LICENSE)
+[![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/downloads/)
+[![Android arm64-v8a](https://img.shields.io/badge/platform-Android%20arm64--v8a-3DDC84?logo=android&logoColor=white)](#build)
+
 Android app that tells whether a Russian text was written by a human or a language
 model, and explains the verdict. Built with Flet; works offline and is distributed
 through RuStore.
