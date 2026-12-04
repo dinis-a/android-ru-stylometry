@@ -130,12 +130,36 @@ def test_the_paste_button_reads_the_clipboard_of_the_device():
         async def get(self):
             return "Скопированный текст"
 
+        async def set(self, value):
+            pass
+
     page = Page(["ru"])
     with storage(Prefs(None)), clipboard_of(Clipboard()):
         run(entry.main(page))
     app = page.on_resize.__self__  # on_resize is a method of the App
     run(app.paste())
     assert app.field.value == "Скопированный текст"
+
+
+def test_the_copy_button_writes_to_the_clipboard_of_the_device():
+    class Clipboard:
+        written = None
+
+        async def get(self):
+            return ""
+
+        async def set(self, value):
+            self.written = value
+
+    service = Clipboard()
+    page = Page(["ru"])
+    with storage(Prefs(None)), clipboard_of(service):
+        run(entry.main(page))
+    app = page.on_resize.__self__
+    app.field.value = "Этот текст написан по-русски и достаточно длинный для проверки модели."
+    app.check()
+    run(app.copy_result())
+    assert service.written.startswith("AITrace: ")
 
 
 def test_without_a_model_the_screen_says_so_instead_of_staying_blank():

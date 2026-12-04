@@ -9,6 +9,7 @@ class StubPage:
         self.updates = 0
         self.width = None
         self.tasks = []
+        self.dialogs = []
 
     def add(self, *controls):
         self.controls.extend(controls)
@@ -24,3 +25,6 @@ class StubPage:
 
     def scroll_to(self, **kwargs):
         pass
+
+    def show_dialog(self, dialog):
+        self.dialogs.append(dialog)

@@ -13,7 +13,8 @@ from i18n import (
     format_number,
     format_percent,
 )
-from verdict import SHORT_WORDS, assess, count_words, decide, health_check
+from stylometry import StyleReport
+from verdict import SHORT_WORDS, UNSURE, assess, count_words, decide, health_check
 
 log = logging.getLogger(__name__)
 
@@ -31,6 +32,7 @@ FALLBACK_SCREEN_WIDTH = 360
 CARD_PADDING = 16
 BAR_HEIGHT = 8
 TOP_REASONS = 5
+COPY_REASONS = 3
 
 # kind of verdict: icon, colour
 LOOKS = {
@@ -65,13 +67,23 @@ def agreement(neural, style):
 class App:
     """Puts the app on a Flet page and keeps its controls, so that tests can drive them."""
 
-    def __init__(self, page, detector, analyzer=None, lang="ru", save_language=None, read_clipboard=None):
+    def __init__(
+        self,
+        page,
+        detector,
+        analyzer=None,
+        lang="ru",
+        save_language=None,
+        read_clipboard=None,
+        write_clipboard=None,
+    ):
         self.page = page
         self.detector = detector
         self.analyzer = analyzer
         self.lang = lang
         self.save_language = save_language
         self.read_clipboard = read_clipboard
+        self.write_clipboard = write_clipboard
         self.bindings = []  # (control, attribute, text function): see `bind`
         self.verdict = None  # Verdict, or None
         self.message = None  # "empty" / "error"
@@ -249,8 +261,21 @@ class App:
         # the card with the verdict and the reasons for it
         self.icon = ft.Icon(icon=ft.Icons.HELP_OUTLINE, size=28)
         self.title = ft.Text(size=18, weight=ft.FontWeight.W_700, expand=True)
+        self.copy_button = self.bind(
+            ft.IconButton(icon=ft.Icons.CONTENT_COPY, visible=False, on_click=self.copy_result),
+            lambda: self.tr("copy_tooltip"),
+            attr="tooltip",
+        )
         self.detail = ft.Text(size=13, color=MUTED)
-        self.bar = ft.ProgressBar(value=0, bar_height=10)
+        self.bar = ft.ProgressBar(value=0, bar_height=10, visible=False)
+        self.scale = ft.Row(
+            [
+                self.label("scale_human", size=11, color=MUTED),
+                self.label("scale_ai", size=11, color=MUTED),
+            ],
+            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+            visible=False,
+        )
         self.notes = ft.Column(spacing=6)
         self.style_body = ft.Column(spacing=8, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
         self.style_box = ft.Column(
@@ -270,9 +295,10 @@ class App:
             bgcolor=SURFACE,
             content=ft.Column(
                 [
-                    ft.Row([self.icon, self.title], spacing=8),
+                    ft.Row([self.icon, self.title, self.copy_button], spacing=8),
                     self.detail,
                     self.bar,
+                    self.scale,
                     self.notes,
                     self.style_box,
                 ],
@@ -477,27 +503,86 @@ class App:
         self.set_busy(False)
 
     # ---- the verdict card --------------------------------------------------
+    def unsure_bounds(self):
+        """The probabilities either side of the threshold where the app does not take a side."""
+        threshold = getattr(self.detector, "threshold", 0.5)
+        return max(0.0, threshold - UNSURE), min(1.0, threshold + UNSURE)
+
+    def verdict_detail(self, verdict):
+        """The sentence under the verdict, with the grey zone spelled out for "unsure"."""
+        if verdict.kind == "foreign":
+            return self.tr("detail_foreign")
+        if verdict.kind == "unsure":
+            low, high = self.unsure_bounds()
+            return self.tr(
+                "detail_unsure",
+                p=self.percent(verdict.p_ai),
+                low=self.percent(low),
+                high=self.percent(high),
+            )
+        return self.tr("detail_probability", p=self.percent(verdict.p_ai))
+
+    def full_detail(self, verdict):
+        text = self.verdict_detail(verdict)
+        if verdict.pieces > 1:
+            text += self.tr("detail_pieces", n=verdict.pieces)
+        return text
+
+    def report_text(self):
+        """The verdict as plain text: what the copy button puts on the clipboard."""
+        verdict = self.verdict
+        lines = [f"{APP_NAME}: {self.tr(f'verdict_{verdict.kind}')}", self.full_detail(verdict)]
+        style = self.style
+        if isinstance(style, StyleReport):
+            lines.append(self.tr("style_probability", p=self.percent(style.p_ai)))
+            lines.append(self.tr(agreement(verdict.kind, decide(style.p_ai, 0.5))))
+            if style.reasons:
+                lines.append(self.tr("reasons_title") + ":")
+                for reason in style.reasons[:COPY_REASONS]:
+                    toward = "toward_ai" if reason.effect > 0 else "toward_human"
+                    lines.append(
+                        f"• {self.tr(f'feat_{reason.feature}')} "
+                        f"{signed(reason.effect, self.lang)} {self.tr(toward)}"
+                    )
+        elif isinstance(style, tuple):
+            lines.append(self.tr("style_unavailable", error=style[1]))
+        return "\n".join(lines)
+
+    async def copy_result(self, e=None):
+        """Put the verdict on the clipboard and say whether it worked."""
+        if self.verdict is None:
+            return
+        try:
+            if self.write_clipboard is None:
+                raise RuntimeError("the app was started without a clipboard")
+            await self.write_clipboard(self.report_text())
+        except Exception:
+            log.warning("could not copy the answer", exc_info=True)
+            message = self.tr("copy_failed")
+        else:
+            message = self.tr("copied")
+        self.page.show_dialog(ft.SnackBar(content=ft.Text(message)))
+
     def render(self):
         """Draw the card for the state the screen is in (nothing, a message or a verdict)."""
         verdict = self.verdict
         kind = self.message if verdict is None else verdict.kind
         self.result.visible = kind is not None
+        self.copy_button.visible = verdict is not None
         if kind is None:
             return
         icon, color = LOOKS[kind]
         self.icon.icon, self.icon.color = icon, color
         self.title.value, self.title.color = self.tr(f"verdict_{kind}"), color
         self.bar.visible = verdict is not None and verdict.p_ai is not None
+        self.scale.visible = self.bar.visible
         notes = []
         if verdict is None:
             self.detail.value = self.tr(f"detail_{kind}")
-        elif kind == "foreign":
-            self.detail.value = self.tr("detail_foreign")
         else:
-            self.detail.value = self.tr("detail_probability", p=self.percent(verdict.p_ai))
-            if verdict.pieces > 1:
-                self.detail.value += self.tr("detail_pieces", n=verdict.pieces)
-            self.bar.value, self.bar.color = verdict.p_ai, color
+            self.detail.value = self.full_detail(verdict)
+            if verdict.p_ai is not None:
+                self.bar.value, self.bar.color = verdict.p_ai, color
             notes = [
                 self.tr(
                     f"note_{name}",

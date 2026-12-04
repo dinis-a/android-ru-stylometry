@@ -43,10 +43,16 @@ class FakeDetector:
         return {"label": "ai", "p_ai": p, "tokens": max(1, len(text) // 4), "truncated": False}
 
 
-def make_app(detector=DETECTOR, analyzer=ANALYZER, lang="ru", saved=None, clipboard=None):
+def make_app(detector=DETECTOR, analyzer=ANALYZER, lang="ru", saved=None, clipboard=None, write_clipboard=None):
     page = StubPage()
     app = ui.App(
-        page, detector, analyzer, lang, save_language=saved.append if saved is not None else None, read_clipboard=clipboard
+        page,
+        detector,
+        analyzer,
+        lang,
+        save_language=saved.append if saved is not None else None,
+        read_clipboard=clipboard,
+        write_clipboard=write_clipboard,
     )
     return app, page
 
@@ -122,6 +128,184 @@ def test_a_human_text_gets_a_verdict():
     app.check()
     assert app.title.value == TEXTS["ru"]["verdict_human"]
     assert app.bar.value < 0.25
+
+
+def test_the_probability_scale_is_labelled_and_hidden_without_a_probability():
+    app, _ = make_app()
+    assert not app.bar.visible and not app.scale.visible
+    type_text(app, LONG_MACHINE)
+    app.check()
+    assert app.bar.visible and app.scale.visible
+    assert [control.value for control in app.scale.controls] == [
+        TEXTS["ru"]["scale_human"],
+        TEXTS["ru"]["scale_ai"],
+    ]
+    app.set_language("en")
+    assert [control.value for control in app.scale.controls] == [
+        TEXTS["en"]["scale_human"],
+        TEXTS["en"]["scale_ai"],
+    ]
+    type_text(app, "The quick brown fox jumps over the lazy dog and keeps running through the forest.")
+    app.check()
+    assert not app.bar.visible and not app.scale.visible
+    app.field.value = ""
+    app.check()
+    assert not app.bar.visible and not app.scale.visible
+
+
+def test_an_unsure_verdict_explains_the_grey_zone():
+    def unsure(text):
+        if text == samples.MACHINE:
+            return 0.9
+        if text == samples.HUMAN:
+            return 0.1
+        return 0.6
+
+    app, _ = make_app(FakeDetector(unsure), analyzer=None)
+    type_text(app, LONG_MACHINE + " Ещё одно предложение.")
+    app.check()
+    assert app.title.value == TEXTS["ru"]["verdict_unsure"]
+    assert app.bar.visible and app.scale.visible
+    assert TEXTS["ru"]["detail_unsure"].split("{")[0] in app.detail.value
+    assert "60%" in app.detail.value and "25%" in app.detail.value and "75%" in app.detail.value
+    app.set_language("en")
+    assert TEXTS["en"]["detail_unsure"].split("{")[0] in app.detail.value
+
+
+def test_the_answer_is_copied_as_a_report():
+    copied = []
+
+    async def write(text):
+        copied.append(text)
+
+    app, page = make_app(write_clipboard=write)
+    type_text(app, LONG_MACHINE)
+    app.check()
+    assert app.copy_button.visible
+    asyncio.run(app.copy_result())
+    assert len(copied) == 1
+    report = copied[0]
+    assert report.startswith("AITrace: ")
+    assert TEXTS["ru"]["verdict_ai"] in report
+    assert "больше 99%" in report
+    assert TEXTS["ru"]["style_probability"].split("{")[0] in report
+    assert TEXTS["ru"]["agree_yes"] in report
+    assert TEXTS["ru"]["reasons_title"] + ":" in report
+    assert report.count("→") == ui.COPY_REASONS
+    assert TEXTS["ru"]["copied"] in " ".join(texts_in(page.dialogs[-1]))
+
+
+def test_a_broken_stylometry_is_named_in_the_copy():
+    copied = []
+
+    async def write(text):
+        copied.append(text)
+
+    class Broken:
+        meta = ANALYZER.meta
+
+        def analyze(self, text):
+            raise RuntimeError("boom")
+
+        def warm_up(self):
+            pass
+
+    app, _ = make_app(analyzer=Broken(), write_clipboard=write)
+    type_text(app, LONG_MACHINE)
+    app.check()
+    asyncio.run(app.copy_result())
+    assert TEXTS["ru"]["style_unavailable"].split("{")[0] in copied[0]
+
+
+def test_a_failed_copy_says_so():
+    async def broken(text):
+        raise RuntimeError("no clipboard")
+
+    for write in (None, broken):
+        app, page = make_app(write_clipboard=write)
+        type_text(app, LONG_MACHINE)
+        app.check()
+        asyncio.run(app.copy_result())
+        assert TEXTS["ru"]["copy_failed"] in " ".join(texts_in(page.dialogs[-1]))
+
+
+def test_the_copy_button_is_hidden_without_a_verdict():
+    app, _ = make_app()
+    for text in ("", "   "):
+        app.field.value = text
+        app.check()
+        assert not app.copy_button.visible
+    type_text(app, LONG_MACHINE)
+    assert not app.copy_button.visible  # typed, but not checked yet
+    app.check()
+    assert app.copy_button.visible
+
+
+def test_the_copy_tooltip_follows_the_language():
+    app, _ = make_app()
+    assert app.copy_button.tooltip == TEXTS["ru"]["copy_tooltip"]
+    app.set_language("en")
+    assert app.copy_button.tooltip == TEXTS["en"]["copy_tooltip"]
+
+
+def test_the_answer_is_copied_without_the_stylometry():
+    copied = []
+
+    async def write(text):
+        copied.append(text)
+
+    app, _ = make_app(analyzer=None, write_clipboard=write)
+    type_text(app, LONG_MACHINE)
+    app.check()
+    asyncio.run(app.copy_result())
+    report = copied[0]
+    assert TEXTS["ru"]["detail_probability"].split("{")[0] in report
+    assert TEXTS["ru"]["reasons_title"] not in report
+
+
+def test_a_foreign_text_is_copied_too():
+    copied = []
+
+    async def write(text):
+        copied.append(text)
+
+    app, _ = make_app(write_clipboard=write)
+    type_text(app, "The quick brown fox jumps over the lazy dog and keeps running through the forest.")
+    app.check()
+    assert app.copy_button.visible
+    asyncio.run(app.copy_result())
+    report = copied[0]
+    assert TEXTS["ru"]["verdict_foreign"] in report
+    assert TEXTS["ru"]["detail_foreign"] in report
+    assert "→" not in report
+
+
+def test_the_copy_is_in_the_language_of_the_screen():
+    copied = []
+
+    async def write(text):
+        copied.append(text)
+
+    app, _ = make_app(write_clipboard=write)
+    type_text(app, LONG_MACHINE)
+    app.check()
+    app.set_language("en")
+    asyncio.run(app.copy_result())
+    report = copied[0]
+    assert TEXTS["en"]["verdict_ai"] in report
+    assert TEXTS["en"]["reasons_title"] + ":" in report
+    assert TEXTS["ru"]["verdict_ai"] not in report
+
+
+def test_copy_without_a_verdict_does_nothing():
+    copied = []
+
+    async def write(text):
+        copied.append(text)
+
+    app, page = make_app(write_clipboard=write)
+    asyncio.run(app.copy_result())
+    assert copied == [] and page.dialogs == []
 
 
 def test_an_empty_field_asks_for_a_text():

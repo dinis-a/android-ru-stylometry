@@ -58,6 +58,7 @@ async def main(page: ft.Page):
         lang,
         save_language=lambda code: page.run_task(prefs.set, LANGUAGE_KEY, code),
         read_clipboard=clipboard.get,
+        write_clipboard=clipboard.set,
     )
 
 

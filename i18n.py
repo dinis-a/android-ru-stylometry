@@ -41,6 +41,10 @@ TEXTS: dict[str, dict[str, str]] = {
         "verdict_clipboard": "Не удалось вставить текст",
         "detail_probability": "Вероятность машинного текста по оценке нейросетевой модели: {p}",
         "detail_pieces": " (по {n} фрагментам текста)",
+        "detail_unsure": (
+            "Ответ модели неуверенный: вероятность машинного текста {p} попала в серую зону "
+            "{low}–{high}, где модель чаще всего ошибается. Приложение не берётся назвать автора."
+        ),
         "detail_empty": "Вставьте или напишите текст, который нужно проверить.",
         "detail_foreign": "Модель обучена на русских текстах, для других языков её ответ ничего не значит.",
         "detail_error": "Попробуйте ещё раз или перезапустите приложение.",
@@ -50,6 +54,11 @@ TEXTS: dict[str, dict[str, str]] = {
         ),
         "percent_less": "меньше 1%",
         "percent_more": "больше 99%",
+        "scale_human": "человек",
+        "scale_ai": "нейросеть",
+        "copy_tooltip": "Скопировать ответ",
+        "copied": "Ответ скопирован",
+        "copy_failed": "Не удалось скопировать ответ",
         "note_short": (
             "Текст короткий, а на коротких текстах модель работает плохо и часто ошибается. "
             "Надёжнее всего она работает на абзацах — от {n} слов."
@@ -236,6 +245,10 @@ TEXTS: dict[str, dict[str, str]] = {
         "verdict_clipboard": "Could not paste the text",
         "detail_probability": "Probability of machine text according to the neural model: {p}",
         "detail_pieces": " (from {n} parts of the text)",
+        "detail_unsure": (
+            "The model is unsure: the probability of machine text, {p}, falls in the grey zone "
+            "{low}–{high}, where the model most often errs. The app does not take a side."
+        ),
         "detail_empty": "Paste or type the text to check.",
         "detail_foreign": "The model was trained on Russian texts; for other languages its answer means nothing.",
         "detail_error": "Try again or restart the app.",
@@ -244,6 +257,11 @@ TEXTS: dict[str, dict[str, str]] = {
         ),
         "percent_less": "less than 1%",
         "percent_more": "more than 99%",
+        "scale_human": "human",
+        "scale_ai": "neural network",
+        "copy_tooltip": "Copy the answer",
+        "copied": "Answer copied",
+        "copy_failed": "Could not copy the answer",
         "note_short": (
             "The text is short, and on short texts the model works poorly and often errs. "
             "It works best on paragraphs of {n} words or more."
