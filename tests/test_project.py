@@ -123,11 +123,34 @@ def first_row_of_the_icon():
     return width, height, row
 
 
+def android_icon_header():
+    """Size, bit depth, colour type and interlacing of assets/icon_android.png."""
+    data = (ROOT / "assets" / "icon_android.png").read_bytes()
+    assert data[:8] == b"\x89PNG\r\n\x1a\n", "not a PNG file"
+    assert data[12:16] == b"IHDR", "the first chunk of a PNG is always IHDR"
+    width, height, depth, colour, _, _, interlace = struct.unpack(">IIBBBBB", data[16:29])
+    return width, height, depth, colour, interlace
+
+
 def test_the_app_has_its_own_icon_on_a_transparent_background():
     width, height, row = first_row_of_the_icon()
-    assert width == height >= 512  # Flet takes assets/icon.png and no other name
+    assert width == height >= 512  # Flet takes assets/icon.png for every platform but Android
     # Flet adds the margin for Android's round mask only around a picture with a transparent background
     assert not any(row[3::4]), "the top row of the icon is not transparent"
+
+
+def test_the_android_icon_is_opaque_to_the_edges():
+    width, height, depth, colour, interlace = android_icon_header()
+    assert width == height == 1024
+    # Flet passes icon_android.png to Android as is: it must have no alpha, or the launcher
+    # would show the adaptive background through the corners instead of the badge
+    assert (depth, colour, interlace) == (8, 2, 0), "the Android icon has to be 8-bit RGB without alpha"
+
+
+def test_the_icon_has_a_colour_behind_its_transparent_corners():
+    flet = PYPROJECT["tool"]["flet"]
+    for colour in (flet["icon_background"], flet["android"]["adaptive_icon_background"]):
+        assert re.fullmatch(r"#[0-9A-Fa-f]{6}", colour), colour
 
 
 def test_what_the_app_does_not_need_is_left_out_of_the_apk():

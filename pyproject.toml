@@ -20,9 +20,14 @@ dependencies = [
 [tool.flet]
 product = "AITrace"
 bundle_id = "com.flet.aitrace"
+# the colour behind the transparent corners when a platform flattens the icon; sampled from its edge
+icon_background = "#2AA39E"
 
 [tool.flet.android]
 target_arch = ["arm64-v8a"]
+# the adaptive-icon background: invisible under the opaque icon_android.png, but Flet falls
+# back to white without it, and that white shows as a ring around the transparent icon.png
+adaptive_icon_background = "#2AA39E"
 
 [tool.flet.app]
 exclude = [
