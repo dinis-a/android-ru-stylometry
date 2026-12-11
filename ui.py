@@ -19,7 +19,7 @@ from verdict import SHORT_WORDS, UNSURE, assess, count_words, decide, health_che
 log = logging.getLogger(__name__)
 
 APP_NAME = "AITrace"
-APP_VERSION = "0.2.0"  # must match pyproject.toml
+APP_VERSION = "0.2.1"  # must match pyproject.toml
 
 ACCENT = ft.Colors.TEAL
 MUTED = ft.Colors.WHITE_70

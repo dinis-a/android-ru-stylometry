@@ -1,6 +1,6 @@
 [project]
 name = "aitrace"
-version = "0.2.0"
+version = "0.2.1"
 description = "Android app that detects AI-written Russian text and explains the verdict"
 readme = "README.md"
 license = "MIT"
